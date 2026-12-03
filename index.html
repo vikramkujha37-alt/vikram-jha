@@ -1,0 +1,132 @@
+<!doctype>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Snake</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      font-family: Inter, system-ui, sans-serif; color: #eefcff;
+      background: radial-gradient(circle at top, #17334b 0, #07111e 55%, #03070d 100%);
+    }
+    .game { width: min(92vw, 520px); text-align: center; }
+    h1 { margin: 0 0 10px; font-size: clamp(26px, 7vw, 42px); letter-spacing: 0.12em; }
+    .hud { display: flex; justify-content: space-between; margin: 8px 4px; font-weight: 700; }
+    canvas {
+      width: 100%; aspect-ratio: 1; border: 2px solid #54e8ff; border-radius: 14px;
+      background: #091421; box-shadow: 0 0 30px #22d3ee55, inset 0 0 30px #22d3ee18;
+      image-rendering: pixelated; touch-action: none;
+    }
+    .controls { display: grid; grid-template-columns: repeat(3, 58px); justify-content: center; gap: 7px; margin-top: 12px; }
+    button {
+      height: 52px; border: 1px solid #54e8ff; border-radius: 10px; color: white;
+      background: #12283a; font-size: 24px; cursor: pointer; user-select: none;
+    }
+    button:active { background: #1d4d63; transform: scale(.96); }
+    .up { grid-column: 2; } .left { grid-column: 1; } .down { grid-column: 2; } .right { grid-column: 3; }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <h1>NEON SNAKE</h1>
+    <div class="hud"><span>SCORE <b id="score">0</b></span><span>BEST <b id="best">0</b></span></div>
+    <canvas id="board" width="400" height="400" aria-label="Snake game"></canvas>
+    <div class="controls" aria-label="Controls">
+      <button class="up" data-dir="up" aria-label="Up">▲</button>
+      <button class="left" data-dir="left" aria-label="Left">◀</button>
+      <button class="down" data-dir="down" aria-label="Down">▼</button>
+      <button class="right" data-dir="right" aria-label="Right">▶</button>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.querySelector('#board');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.querySelector('#score');
+    const bestEl = document.querySelector('#best');
+    const size = 20, cells = 20;
+    let snake, food, direction, nextDirection, score, timer, alive, best;
+
+    best = Number(localStorage.getItem('neon-snake-best') || 0);
+    bestEl.textContent = best;
+
+    function reset() {
+      snake = [{x: 10, y: 10}, {x: 9, y: 10}, {x: 8, y: 10}];
+      direction = {x: 1, y: 0}; nextDirection = {x: 1, y: 0};
+      score = 0; alive = true; scoreEl.textContent = '0'; placeFood(); draw();
+    }
+
+    function placeFood() {
+      do { food = {x: Math.floor(Math.random() * cells), y: Math.floor(Math.random() * cells)}; }
+      while (snake.some(p => p.x === food.x && p.y === food.y));
+    }
+
+    function setDirection(name) {
+      const dirs = {up:{x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0}};
+      const next = dirs[name];
+      if (next.x + direction.x !== 0 || next.y + direction.y !== 0) nextDirection = next;
+    }
+
+    function update() {
+      if (!alive) { reset(); return; }
+      direction = nextDirection;
+      const head = {x: snake[0].x + direction.x, y: snake[0].y + direction.y};
+      if (head.x < 0 || head.x >= cells || head.y < 0 || head.y >= cells || snake.some(p => p.x === head.x && p.y === head.y)) {
+        alive = false;
+        if (score > best) { best = score; localStorage.setItem('neon-snake-best', best); bestEl.textContent = best; }
+        draw(); return;
+      }
+      snake.unshift(head);
+      if (head.x === food.x && head.y === food.y) {
+        score++; scoreEl.textContent = score;
+        placeFood();
+      } else snake.pop();
+      draw();
+    }
+
+    function roundedRect(x, y, w, h, r, fill) {
+      ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
+    }
+
+    function draw() {
+      ctx.fillStyle = '#091421'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#102b3a'; ctx.lineWidth = 1;
+      for (let i = 0; i <= cells; i++) {
+        ctx.beginPath(); ctx.moveTo(i * size, 0); ctx.lineTo(i * size, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * size); ctx.lineTo(canvas.width, i * size); ctx.stroke();
+      }
+      ctx.shadowColor = '#ff3c81'; ctx.shadowBlur = 14;
+      roundedRect(food.x * size + 3, food.y * size + 3, 14, 14, 5, '#ff4d8d');
+      ctx.shadowColor = '#42f5c7'; ctx.shadowBlur = 12;
+      snake.forEach((p, i) => roundedRect(p.x * size + 2, p.y * size + 2, 16, 16, i ? 4 : 7, i ? '#25d9a7' : '#8affdf'));
+      ctx.shadowBlur = 0;
+      if (!alive) {
+        ctx.fillStyle = 'rgba(3,7,13,.78)'; ctx.fillRect(0, 0, 400, 400);
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 34px system-ui'; ctx.fillText('GAME OVER', 200, 185);
+        ctx.fillStyle = '#54e8ff'; ctx.font = '18px system-ui'; ctx.fillText('Press any key or tap to restart', 200, 220);
+      }
+    }
+
+    document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('pointerdown', e => { e.prevent(); setDirection(b.dataset.dir); }));
+    addEventListener('keydown', e => {
+      const keys = {ArrowUp:'up', w:'up', ArrowDown:'down', s:'down', ArrowLeft:'left', a:'left', ArrowRight:'right', d:'right'};
+      if (keys[e.key]) { e.preventDefault(); setDirection(keys[e.key]); }
+    });
+    canvas.addEventListener('pointerdown', e => { if (!alive) reset(); });
+
+    let touchStart;
+    canvas.addEventListener('touchstart', e => { const t = e.touches[0]; touchStart = {x:t.clientX,y:t.clientY}; }, {passive:true});
+    canvas.addEventListener('touchend', e => {
+      if (!touchStart) return;
+      const t = e.changedTouches[0], dx = t.clientX-touchStart.x, dy = t.clientY-touchStart.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) setDirection(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right':'left') : (dy > 0 ? 'down':'up'));
+      touchStart = null;
+    }, {passive:true});
+
+    reset(); timer = setInterval(update, 105);
+  </script>
+</body>
+</html>
